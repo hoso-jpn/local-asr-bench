@@ -1,0 +1,11 @@
+run,utterances,with_space,rate_pct,spaces,example
+official_fp32_whisper,100,2,2.0,2,ールの生徒は毎年 州都への旅行に関
+official_fp32_cohere,100,0,0.0,0,
+official_fp32_nano,100,0,0.0,0,
+official_fp32_haas,100,0,0.0,0,
+official_fp32_qwen3,100,0,0.0,0,
+crispasr_gpu_whisper,100,2,2.0,2,ールの生徒は毎年 州都への旅行に関
+crispasr_gpu_cohere,100,0,0.0,0,
+crispasr_gpu_nano,100,0,0.0,0,
+crispasr_gpu_haas,100,15,15.0,23,香港の 地平線を描いて立
+crispasr_gpu_qwen3,100,0,0.0,0,

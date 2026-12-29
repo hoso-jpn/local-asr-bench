@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>正解文の見直し</title>
+<style>
+:root { --bg:#f6f7f5; --card:#fff; --ink:#1f2622; --sub:#5c6861; --line:#d5dbd6; --accent:#1f6b4a; --on:#fff; --mark:#ffdf9e; --warn:#8f4a00; }
+@media (prefers-color-scheme: dark) { :root { --bg:#161a18; --card:#1f2522; --ink:#e6ebe7; --sub:#9daaa2; --line:#39433d; --accent:#6cc49a; --on:#10211a; --mark:#6b4d12; --warn:#f0b56a; } }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink); font:16px/1.7 system-ui,"Noto Sans JP","Hiragino Sans","Yu Gothic UI",sans-serif; }
+.in { max-width:860px; margin:0 auto; padding:0 16px; }
+header { border-bottom:1px solid var(--line); padding:12px 0; }
+h1 { font-size:18px; margin:0; }
+.row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.row + .row { margin-top:8px; }
+.sub { color:var(--sub); font-size:14px; }
+#saved { margin-left:auto; }
+button { font:inherit; font-size:14px; min-height:38px; padding:4px 14px; border:1px solid var(--line); border-radius:6px; background:var(--card); color:var(--ink); cursor:pointer; white-space:nowrap; }
+button:hover { border-color:var(--accent); }
+button:disabled { opacity:.5; cursor:default; }
+button[aria-pressed=true], .go { background:var(--accent); color:var(--on); border-color:var(--accent); }
+:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+section { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:14px 16px; margin:16px 0; }
+.text { font-size:19px; line-height:2; margin:12px 0; white-space:pre-wrap; }
+mark { background:var(--mark); color:inherit; border-radius:3px; padding:2px 1px; }
+mark.gap { padding:2px 4px; font-size:13px; }
+input[type=range] { flex:1; min-width:140px; accent-color:var(--accent); }
+label.pick { display:block; padding:5px 0; cursor:pointer; }
+textarea, .memo { width:100%; font:inherit; color:inherit; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:8px 10px; margin:6px 0; }
+textarea { font-size:17px; field-sizing:content; min-height:4em; resize:vertical; }
+.warn { color:var(--warn); margin:6px 0; }
+.warn:empty { display:none; }
+details { color:var(--sub); font-size:14px; margin:14px 0; }
+summary { cursor:pointer; }
+.old { border-top:1px solid var(--line); padding:8px 0; font-size:14px; }
+[hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<header><div class="in">
+  <div class="row"><h1>正解文の見直し</h1><span id="prog" class="sub"></span><span id="saved" class="sub" role="status"></span></div>
+  <div class="row"><span class="sub">再生の速さ</span><button data-rate="1">1.0 倍</button><button data-rate="1.25">1.25 倍</button><button data-rate="1.5">1.5 倍</button>
+    <button id="export">JSON を書き出す</button><button id="import">途中の JSON を読み込む</button><input type="file" id="file" accept=".json,application/json" hidden></div>
+</div></header>
+<main class="in">
+  <details open><summary>決まり</summary>
+    音声を聞き、正解文が<b>実際の発話と違うときだけ</b>直します。漢字とかなや、数字の書き方だけの違いでは直しません。<br>
+    印は、確かめる所を示すだけです。誤りとは限りません。「▲」の印は、文字と文字の間を指します。<br>
+    確定すると、あとから変えられません。5 モデルの出力は、確定したあとにだけ見られます。見なくてもかまいません。
+  </details>
+  <section id="card"></section>
+  <details id="past"><summary>確定した所</summary><div id="list"></div></details>
+</main>
+<audio id="player"></audio>
+<script>
+const ITEMS = /*ITEMS*/[];
+const SOURCE = /*SOURCE*/"";
+const AUDIO = /*AUDIO*/{};
+const KEY = "ja-asr-bench:ref-review:" + SOURCE.slice(0, 12), PREF = "ja-asr-bench:ref-review:pref";
+const REACH = 10;  // 印の前後、この文字数までを直せる
+const LABEL = { keep: "正解文のまま", unsure: "判断できない（正解文のまま）", fix: "直す" };
+const $ = s => document.querySelector(s);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+const player = $("#player"), urls = {};
+let done = {}, pref = { rate: 1 }, shown = null;  // done：確定した決定。shown：確定した直後に見せている所
+
+try { done = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) {}
+try { pref = { ...pref, ...JSON.parse(localStorage.getItem(PREF) || "{}") }; } catch (e) {}
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(done)); $("#saved").textContent = "保存しました " + new Date().toLocaleTimeString("ja-JP"); }
+  catch (e) { $("#saved").textContent = "自動保存できません。JSON を書き出してください"; }
+}
+const url = k => urls[k] ??= URL.createObjectURL(new Blob([Uint8Array.from(atob(AUDIO[k]), c => c.charCodeAt(0))], { type: "audio/flac" }));
+const hidden = it => JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(it.hidden), c => c.charCodeAt(0))));
+function setRate(r) {
+  pref.rate = r; player.defaultPlaybackRate = player.playbackRate = r;
+  document.querySelectorAll("[data-rate]").forEach(b => b.setAttribute("aria-pressed", +b.dataset.rate === r));
+  try { localStorage.setItem(PREF, JSON.stringify(pref)); } catch (e) {}
+}
+
+// 2 つの文の違う範囲 [始まり, 前の終わり, 後の終わり]
+function diff(a, b) {
+  let s = 0; while (s < a.length && s < b.length && a[s] === b[s]) s++;
+  let p = a.length, q = b.length; while (p > s && q > s && a[p - 1] === b[q - 1]) { p--; q--; }
+  return [s, p, q];
+}
+// 同じ文の前の所を直していたら、その文と、ずれた位置を使う
+function now(it) {
+  let text = it.text, start = it.start, end = it.end;
+  for (const o of ITEMS) {
+    if (o === it) break;
+    const d = done[o.key]; if (o.id !== it.id || d?.choice !== "fix") continue;
+    const [s, p, q] = diff(text, d.text), move = i => i >= p ? i + q - p : Math.min(i, q);
+    start = move(start); end = Math.max(start, move(end)); text = d.text;
+  }
+  return { text, start, end };
+}
+function marked(t) {
+  const m = t.end > t.start ? el("mark", { textContent: t.text.slice(t.start, t.end) }) : el("mark", { className: "gap", textContent: "▲" });
+  return el("p", { className: "text" }, t.text.slice(0, t.start), m, t.text.slice(t.end));
+}
+function problem(t, choice, text) {
+  if (!choice) return "どれかを選んでください";
+  if (choice !== "fix") return "";
+  if (!text.trim()) return "文が空です";
+  if (text === t.text) return "まだ直していません。直さないときは「正解文のまま」を選んでください";
+  const [s, p] = diff(t.text, text);
+  return s < t.start - REACH || p > t.end + REACH ? "印から離れた所も変わっています。直せるのは、印の所とそのすぐ近くだけです" : "";
+}
+function player_row(it, t) {
+  const b = el("button", { className: "go", textContent: "▶ 再生" }), near = el("button", { textContent: "印のあたりから（おおよそ）" });
+  const bar = el("input", { type: "range", min: 0, max: 1, step: 0.01, value: 0 }); bar.setAttribute("aria-label", "再生位置");
+  if (player.dataset.key !== it.audio) { player.src = url(it.audio); player.dataset.key = it.audio; setRate(pref.rate); }
+  b.onclick = () => player.paused ? player.play() : player.pause();
+  near.onclick = () => { player.currentTime = Math.max(0, player.duration * t.start / t.text.length - 2); player.play(); };
+  bar.oninput = () => { player.currentTime = bar.value; };
+  player.onplay = () => { b.textContent = "■ 停止"; }; player.onpause = player.onended = () => { b.textContent = "▶ 再生"; };
+  player.ontimeupdate = player.onloadedmetadata = () => { bar.max = player.duration || 1; bar.value = player.currentTime; };
+  if (player.duration) player.ontimeupdate(); if (!player.paused) player.onplay();
+  return el("div", { className: "row" }, b, near, bar);
+}
+function output(it) {
+  const h = hidden(it), q = x => x ? `「${x}」` : "（何も無い）";
+  return `この所の正解文：${q(h.ref)}　5 モデルの出力：${q(h.out)}（句読点などをそろえたあとの形）`;
+}
+function finish(it, choice, text, memo) {
+  if (done[it.key]) return false;  // 確定したものは変えない
+  done[it.key] = { choice, text: choice === "fix" ? text : "", memo, at: new Date().toISOString() };
+  save(); return true;
+}
+function render() {
+  const n = Object.keys(done).length, card = $("#card"), c = k => Object.values(done).filter(d => d.choice === k).length;
+  $("#prog").textContent = `${n} / ${ITEMS.length} か所を確定`;
+  const it = shown ?? ITEMS.find(i => !done[i.key]);
+  card.textContent = "";
+  if (!it) {
+    player.pause();
+    card.append(el("p", { textContent: `すべて確定しました。正解文のまま ${c("keep")}、判断できない ${c("unsure")}、直す ${c("fix")}。「JSON を書き出す」を押して、ファイルを private/ に置いてください。` }));
+  } else {
+    const t = now(it), d = done[it.key];
+    card.append(el("div", { className: "row" }, el("b", { textContent: `${ITEMS.indexOf(it) + 1} か所め　${it.id}` })), marked(t), player_row(it, t));
+    if (d) {
+      const out = el("p", { hidden: true, textContent: "" }), see = el("button", { textContent: "5 モデルの出力を見る" }), nx = el("button", { className: "go", textContent: "次へ" });
+      see.onclick = () => { out.textContent = output(it); out.hidden = false; see.disabled = true; };
+      nx.onclick = () => { player.pause(); shown = null; render(); $("#card .go")?.focus(); if (ITEMS.some(i => !done[i.key])) { player.currentTime = 0; player.play().catch(() => {}); } };
+      card.append(el("p", { textContent: `確定しました：${LABEL[d.choice]}` + (d.text ? `\n${d.text}` : ""), style: "white-space:pre-wrap" }), el("div", { className: "row" }, nx, see), out);
+    } else {
+      let choice = "";
+      const area = el("textarea", { value: t.text, hidden: true }), memo = el("input", { className: "memo", placeholder: "メモ（なくてもよい）" }), warn = el("p", { className: "warn" });
+      area.setAttribute("aria-label", "直した文"); memo.setAttribute("aria-label", "メモ");
+      const go = el("button", { className: "go", textContent: "確定する（あとから変えられません）", disabled: true });
+      const check = () => { const w = problem(t, choice, area.value); go.disabled = !!w; warn.textContent = choice ? w : ""; };
+      for (const k of ["keep", "fix", "unsure"]) {
+        const r = el("input", { type: "radio", name: "choice", value: k });
+        r.onchange = () => { choice = k; area.hidden = k !== "fix"; check(); if (k === "fix") area.focus(); };
+        card.append(el("label", { className: "pick" }, r, " " + LABEL[k]));
+      }
+      area.oninput = check;
+      go.onclick = () => { if (!problem(t, choice, area.value) && finish(it, choice, area.value, memo.value)) { shown = it; render(); } };
+      card.append(area, memo, warn, go);
+    }
+  }
+  $("#list").textContent = "";
+  for (const i of ITEMS) if (done[i.key] && i !== it) $("#list").append(el("div", { className: "old", textContent: `${i.id}　${LABEL[done[i.key].choice]}` + (done[i.key].text ? `：${done[i.key].text}` : "") }));
+}
+function exportData() {
+  const v = Object.values(done), c = k => v.filter(d => d.choice === k).length;
+  return { format: "ja-asr-bench ref-review", version: 1, targets_sha256: SOURCE, saved_at: new Date().toISOString(),
+    counts: { targets: ITEMS.length, decided: v.length, keep: c("keep"), unsure: c("unsure"), fix: c("fix") },
+    items: ITEMS.map(i => ({ key: i.key, id: i.id, start: i.start, end: i.end, before: now(i).text, ...(done[i.key] ?? { choice: "" }) })) };
+}
+function importData(d) {
+  if (d?.format !== "ja-asr-bench ref-review" || d.targets_sha256 !== SOURCE) throw new Error("この見直しの JSON ではありません");
+  if (Object.keys(done).length) throw new Error("もう確定した所があるので、読み込めません（決定を変えないため）");
+  for (const x of d.items) if (LABEL[x.choice] && ITEMS.some(i => i.key === x.key)) done[x.key] = { choice: x.choice, text: x.text ?? "", memo: x.memo ?? "", at: x.at ?? "" };
+  shown = null; save(); render(); return Object.keys(done).length;
+}
+$("#export").onclick = () => {
+  const t = new Date(), p = v => String(v).padStart(2, "0"), d = exportData();
+  el("a", { href: URL.createObjectURL(new Blob([JSON.stringify(d, null, 1)], { type: "application/json" })),
+    download: `ref_review_${t.getFullYear()}${p(t.getMonth() + 1)}${p(t.getDate())}_${p(t.getHours())}${p(t.getMinutes())}.json` }).click();
+  $("#saved").textContent = `書き出しました（${d.counts.decided} / ${d.counts.targets} か所）`;
+};
+$("#import").onclick = () => $("#file").click();
+$("#file").onchange = async e => {
+  const f = e.target.files[0]; e.target.value = ""; if (!f) return;
+  try { $("#saved").textContent = `${importData(JSON.parse(await f.text()))} か所を読み込みました`; } catch (err) { $("#saved").textContent = "読み込めませんでした：" + err.message; }
+};
+document.querySelectorAll("[data-rate]").forEach(b => b.onclick = () => setRate(+b.dataset.rate));
+setRate(pref.rate); render();
+</script>
+</body>
+</html>

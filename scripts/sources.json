@@ -1,0 +1,16 @@
+{
+  "checked_on": "2026-12-26",
+  "models": {
+    "openai/whisper-large-v3-turbo": {"license": "mit", "revision": "41f01f3fe87f28c78e2fbf8b568835947dd65ed9",
+      "f16": {"repo": "ggerganov/whisper.cpp", "revision": "5359861c739e955e79d9a303bcbc70fb988958b1", "file": "ggml-large-v3-turbo.bin", "note": "GGUF ではなく旧 ggml 形式"}},
+    "CohereLabs/cohere-transcribe-2.0": {"license": "apache-2.0", "revision": "e7a14c47621a0b2f905fe22e42f601ac0e218201",
+      "f16": {"repo": "cstr/cohere-transcribe-2.0-GGUF", "revision": "22225efed010d41d55c7b6e188111088fab07be4", "file": "cohere-transcribe-2-f16.gguf"}},
+    "CohereLabs/cohere-transcribe-2.0-nano": {"license": "apache-2.0", "revision": "d99838e261282b5198596c33d7a106ca66230ff0",
+      "f16": {"repo": "cstr/cohere-transcribe-2.0-nano-GGUF", "revision": "e6ea048e799a67d0d41085ccb48d72f34a6aaecb", "file": "cohere-transcribe-2-nano-f16.gguf"}},
+    "third-intelligence/Haas-ja-v1.5": {"license": "apache-2.0", "revision": "47249ad0723ee1c8863f5c992325f7e83c69c6d0",
+      "f16": {"repo": "cstr/Haas-ja-v1.5-GGUF", "revision": "1b39a6ee9d942bb83f61fb3ef2b1a60cc0068005", "file": "haas-ja-v1.5-f16.gguf"}},
+    "Qwen/Qwen3-ASR-1.7B": {"license": "apache-2.0", "revision": "7278e1e70fe206f11671096ffdd38061171dd6e5",
+      "f16": {"repo": "cstr/qwen3-asr-1.7b-GGUF", "revision": "4ce923c5130a538937b4e692d97f80e92414aea7", "file": "qwen3-asr-1.7b-f16.gguf"}}
+  },
+  "datasets": {"google/fleurs": {"config": "ja_jp", "split": "test", "license": "cc-by-4.0", "revision": "70bb2e84b976b7e960aa89f1c648e09c59f894dd"}}
+}

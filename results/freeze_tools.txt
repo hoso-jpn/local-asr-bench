@@ -1,0 +1,7 @@
+cffi==2.1.1
+numpy==2.5.5
+nvidia-ml-py==13.620.70
+pycparser==3.12
+soundfile==0.14.0
+soxr==1.2.0
+typing-extensions==4.16.0
