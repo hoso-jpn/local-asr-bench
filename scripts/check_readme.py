@@ -84,8 +84,10 @@ def readme():
         g, s = S["gpu", m], S["cpu", m]
         if head[1].startswith("意味が変わる取り違え B"):
             kinds["まとめ"] += 1
-            want = [[J["final", "B", m]["change"]], [J["final", "C", m]["change"]], [T["none", m, "全体"]["rate_pct"]], [C["見直し後", "none", "A", m]["cer_strict"]], [E[m]["with_text"], E[m]["files"]],
-                    [g["times_realtime"]], [s["times_realtime"]], [g["gpu_wh_per_h"], g["cpu_wh_per_h"]], [s["cpu_wh_per_h"]], [float(g["vram_mib"]) / 1024]]
+            want = [[J["final", "B", m]["change"]], [J["final", "C", m]["change"]], [T["none", m, "全体"]["rate_pct"]], [C["見直し後", "none", "A", m]["cer_strict"]], [E[m]["with_text"], E[m]["files"]]]
+        elif head[1].startswith("GPU：実時間の何倍"):
+            kinds["速さ"] += 1
+            want = [[g["times_realtime"]], [s["times_realtime"]], [g["gpu_wh_per_h"], g["cpu_wh_per_h"]], [s["cpu_wh_per_h"]], [float(g["vram_mib"]) / 1024], [float(s["ram_mib"]) / 1024]]
         elif head[1] == "B 最終":
             kinds["判定"] += 1
             want = [x for q in "BC" for x in (ci(J["final", q, m], "change"), [J["final", q, m]["hold"]], ci(J["first", q, m], "change"))]
@@ -115,7 +117,7 @@ def readme():
             bad.append(f"{head[1]} {m}: 列の数が違う")
         for h, x, w in zip(head[1:], c, want):
             compare(h, m, x, w)
-    if kinds != Counter({k: 5 for k in ("まとめ", "判定", "CER A", "CER B", "CER C", "見直し", "空白", "ヒント", "ダミー")}):
+    if kinds != Counter({k: 5 for k in ("まとめ", "速さ", "判定", "CER A", "CER B", "CER C", "見直し", "空白", "ヒント", "ダミー")}):
         bad.append(f"見つかった表が違う: {dict(kinds)}")
     return J, T, C, P, D, H
 
