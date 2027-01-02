@@ -58,7 +58,8 @@ def main():
     old = json.loads(read(REPO / "public/results/env.json") or "{}")
     env = {
         "collected_at": datetime.datetime.now().astimezone().isoformat(timespec="seconds"),
-        "os": {"kernel": os.uname().release, "distro": run("lsb_release", "-ds")},
+        # カーネルの版は公開する記録に残さない（機械を特定する手がかりになる）。項目は形をそろえるために残す。
+        "os": {"kernel": "[kernel-version-redacted]", "distro": run("lsb_release", "-ds")},
         "gpu": gpu,
         "cuda": {"driver_max_api": (re.search(r"CUDA Version: ([\d.]+)", run("nvidia-smi") or "") or [None, None])[1],
                  "toolkit": (re.search(r"V([\d.]+)", cuda or "") or [None, None])[1]},

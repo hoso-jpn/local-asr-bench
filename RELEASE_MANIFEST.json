@@ -338,7 +338,7 @@
     },
     {
       "path": "scripts/collect_env.py",
-      "sha256": "e28e2fdcd0780d911d357cf8cf555f1384b9b11a64895509e200bf45bd9c6eeb"
+      "sha256": "bf1bdb53422248695b70cd405267c646a728ccefed22c1b523c1a0c56843b11a"
     },
     {
       "path": "scripts/export_b.py",
